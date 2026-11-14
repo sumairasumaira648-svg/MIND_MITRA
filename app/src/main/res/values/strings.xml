@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">MindMitra</string>
+    <string name="app_tagline">A Little Space to Feel, Heal &amp; Grow.</string>
+    <string name="dashboard_gentle_message">Hey, you don\'t have to figure everything out today. Let\'s take it one step at a time.</string>
+    <string name="ai_preview_notice">Preview Mode: AI reflections use local sample responses. Enable Firebase AI Logic for live Gemini responses.</string>
+    <string name="wellness_disclaimer">MindMitra is an AI wellness companion, not a therapist or medical service, and does not provide clinical diagnoses.</string>
+    <string name="crisis_banner_title">You are not alone — Immediate Support</string>
+    <string name="crisis_banner_body">If you are feeling overwhelmed or thinking about hurting yourself, please reach out to someone you trust or contact local emergency / crisis support right away (988 in the US/Canada, text HOME to 741741, or your local emergency number).</string>
+</resources>

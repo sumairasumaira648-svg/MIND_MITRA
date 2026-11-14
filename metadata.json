@@ -1,0 +1,6 @@
+{
+  "name": "MindMitra",
+  "description": "A Little Space to Feel, Heal & Grow — AI Mental Wellness Companion with supportive chat, emotion detection, mood tracking, and private journaling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
