@@ -1,16 +1,20 @@
 package com.example.data.repository
 
+import com.example.data.local.AiMemoryDao
 import com.example.data.local.PasswordHasher
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserDao
 import com.example.data.local.UserEntity
+import com.example.data.model.AvatarConfig
+import com.example.data.model.SupportedLanguage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
 class AuthRepository(
     private val userDao: UserDao,
-    private val prefs: SessionPreferences
+    private val prefs: SessionPreferences,
+    private val aiMemoryDao: AiMemoryDao? = null
 ) {
     val activeUserIdFlow: Flow<Long?> = prefs.activeUserIdFlow
     val darkModeFlow: Flow<Boolean> = prefs.darkModeFlow
@@ -164,9 +168,26 @@ class AuthRepository(
         return Result.success(Unit)
     }
 
+    suspend fun updatePreferredLanguage(userId: Long, language: SupportedLanguage) {
+        val user = userDao.getUserById(userId) ?: return
+        userDao.updateUser(user.copy(preferredLanguage = language.code))
+    }
+
+    suspend fun updateAvatarConfig(userId: Long, config: AvatarConfig) {
+        val user = userDao.getUserById(userId) ?: return
+        userDao.updateUser(
+            user.copy(
+                avatarId = config.preset.id,
+                avatarAccentHex = config.accent.id,
+                avatarStyle = config.accessory.id
+            )
+        )
+    }
+
     suspend fun clearRememberedTopics(userId: Long) {
         val user = userDao.getUserById(userId) ?: return
         userDao.updateUser(user.copy(rememberedTopics = ""))
+        aiMemoryDao?.clearMemoriesForUser(userId)
     }
 
     suspend fun logout() {

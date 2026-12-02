@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserEntity
+import com.example.data.model.AvatarConfig
+import com.example.data.model.SupportedLanguage
 import com.example.data.repository.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -154,6 +156,20 @@ class AuthViewModel(
                 .onFailure { err ->
                     _status.value = AuthUiStatus.Error(err.message ?: "Could not update profile.")
                 }
+        }
+    }
+
+    fun updatePreferredLanguage(userId: Long, language: SupportedLanguage) {
+        viewModelScope.launch {
+            authRepository.updatePreferredLanguage(userId, language)
+            _status.value = AuthUiStatus.Info("Preferred language set to ${language.displayName}.")
+        }
+    }
+
+    fun updateAvatarConfig(userId: Long, config: AvatarConfig) {
+        viewModelScope.launch {
+            authRepository.updateAvatarConfig(userId, config)
+            _status.value = AuthUiStatus.Info("Companion avatar updated.")
         }
     }
 

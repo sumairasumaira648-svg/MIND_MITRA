@@ -20,7 +20,11 @@ data class UserEntity(
     val bio: String = "",
     val memoryConsent: Boolean = true,
     val rememberedTopics: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val preferredLanguage: String = "AUTO",
+    val avatarId: String = "mitra_lotus",
+    val avatarAccentHex: String = "SAGE",
+    val avatarStyle: String = "LEAF"
 )
 
 @Entity(
@@ -75,7 +79,10 @@ data class ChatMessageEntity(
     val userCorrectedEmotion: String? = null,
     val isCrisisResponse: Boolean = false,
     val isPlaceholderAi: Boolean = false,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val detectedLanguage: String = "ENGLISH",
+    val reactionEmoji: String? = null,
+    val stickerId: String? = null
 )
 
 @Entity(
@@ -120,5 +127,71 @@ data class JournalEntryEntity(
     val promptUsed: String? = null,
     val aiSummary: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val language: String = "AUTO"
+)
+
+@Entity(
+    tableName = "ai_memories",
+    foreignKeys = [
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["userId"])]
+)
+data class AiMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val category: String,
+    val memoryText: String,
+    val sourceLanguage: String = "ENGLISH",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "daily_challenges_completed",
+    foreignKeys = [
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["userId"]), Index(value = ["userId", "dayKey", "challengeId"], unique = true)]
+)
+data class DailyChallengeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val dayKey: String,
+    val challengeId: String,
+    val completedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "game_stats",
+    foreignKeys = [
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["userId"]), Index(value = ["userId", "gameId"], unique = true)]
+)
+data class GameProgressEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val gameId: String,
+    val bestScore: Int = 0,
+    val playsCount: Int = 0,
+    val achievementsUnlocked: String = "",
+    val gardenLevel: Int = 1,
+    val gardenWaterCount: Int = 0,
     val updatedAt: Long = System.currentTimeMillis()
 )

@@ -52,6 +52,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.local.UserEntity
+import com.example.data.model.SupportedLanguage
 import com.example.di.MindMitraContainer
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BreathingScreen
@@ -59,7 +60,9 @@ import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.JournalScreen
 import com.example.ui.screens.MoodTrackerScreen
+import com.example.ui.screens.PlayZoneScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.VoiceCallScreen
 import com.example.ui.theme.MindMitraTheme
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.WellnessViewModel
@@ -71,6 +74,8 @@ private object MindMitraRoutes {
     const val JOURNAL = "journal"
     const val PROFILE = "profile"
     const val BREATHING = "breathing"
+    const val VOICE_CALL = "voice_call"
+    const val PLAY_ZONE = "play_zone"
 }
 
 private data class NavDestination(
@@ -142,6 +147,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) {
+            container.voiceCallManager.release()
+        }
+    }
 }
 
 @Composable
@@ -154,7 +166,11 @@ private fun MindMitraAuthenticatedShell(
 ) {
     val wellnessViewModel: WellnessViewModel = viewModel(
         key = "wellness_${user.id}",
-        factory = WellnessViewModel.Factory(user.id, container.wellnessRepository)
+        factory = WellnessViewModel.Factory(
+            userId = user.id,
+            repository = container.wellnessRepository,
+            voiceCallManager = container.voiceCallManager
+        )
     )
 
     val navController = rememberNavController()
@@ -194,15 +210,33 @@ private fun MindMitraAuthenticatedShell(
     val activeSessionId by wellnessViewModel.activeSessionId.collectAsStateWithLifecycle()
     val messages by wellnessViewModel.activeMessages.collectAsStateWithLifecycle()
     val isSending by wellnessViewModel.isSendingMessage.collectAsStateWithLifecycle()
+    val chatLangOverride by wellnessViewModel.selectedChatLanguage.collectAsStateWithLifecycle()
+    val aiMemories by wellnessViewModel.aiMemories.collectAsStateWithLifecycle()
     val moodEntries by wellnessViewModel.moodEntries.collectAsStateWithLifecycle()
     val todayMood by wellnessViewModel.todayMood.collectAsStateWithLifecycle()
     val moodInsights by wellnessViewModel.moodInsights.collectAsStateWithLifecycle()
     val journalEntries by wellnessViewModel.journalEntries.collectAsStateWithLifecycle()
     val isSummarizing by wellnessViewModel.isSummarizingJournal.collectAsStateWithLifecycle()
+    val completedChallengesToday by wellnessViewModel.completedChallengesToday.collectAsStateWithLifecycle()
+    val allCompletedChallenges by wellnessViewModel.allCompletedChallenges.collectAsStateWithLifecycle()
+    val gameStats by wellnessViewModel.gameStats.collectAsStateWithLifecycle()
+
+    val voiceHistory by wellnessViewModel.voiceTranscriptHistory.collectAsStateWithLifecycle()
+    val isMicMuted by wellnessViewModel.isVoiceMicMuted.collectAsStateWithLifecycle()
+    val isSpeakerMuted by wellnessViewModel.isVoiceSpeakerMuted.collectAsStateWithLifecycle()
+    val voiceLastEmotion by wellnessViewModel.voiceLastEmotion.collectAsStateWithLifecycle()
+    val voiceCrisisTriggered by wellnessViewModel.voiceCrisisTriggered.collectAsStateWithLifecycle()
+
+    val effectiveLanguage = chatLangOverride ?: SupportedLanguage.fromCode(user.preferredLanguage)
+    val isSecondaryFullScreen = currentRoute in setOf(
+        MindMitraRoutes.BREATHING,
+        MindMitraRoutes.VOICE_CALL,
+        MindMitraRoutes.PLAY_ZONE
+    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
-        val showBottomNav = !useNavRail && currentRoute != MindMitraRoutes.BREATHING
+        val showBottomNav = !useNavRail && !isSecondaryFullScreen
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -237,7 +271,7 @@ private fun MindMitraAuthenticatedShell(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useNavRail && currentRoute != MindMitraRoutes.BREATHING) {
+                if (useNavRail && !isSecondaryFullScreen) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
@@ -272,13 +306,19 @@ private fun MindMitraAuthenticatedShell(
                             moodInsights = moodInsights,
                             recentSessions = sessions,
                             journalEntries = journalEntries,
+                            completedChallengesToday = completedChallengesToday,
+                            allCompletedChallengesCount = allCompletedChallenges.size,
+                            gameStats = gameStats,
                             suggestions = wellnessViewModel.dailySuggestionsFor(todayMood),
                             onQuickLogMood = { mood -> wellnessViewModel.logMood(mood, "") },
+                            onToggleChallenge = wellnessViewModel::toggleDailyChallenge,
                             onOpenChat = { sessionId ->
                                 if (sessionId != null) wellnessViewModel.selectSession(sessionId)
                                 else wellnessViewModel.startNewSession()
                                 navigateTab(MindMitraRoutes.CHAT)
                             },
+                            onOpenVoiceCall = { navController.navigate(MindMitraRoutes.VOICE_CALL) },
+                            onOpenPlayZone = { navController.navigate(MindMitraRoutes.PLAY_ZONE) },
                             onOpenMoodTracker = { navigateTab(MindMitraRoutes.MOOD) },
                             onOpenJournal = { navigateTab(MindMitraRoutes.JOURNAL) },
                             onOpenBreathing = { navController.navigate(MindMitraRoutes.BREATHING) },
@@ -295,10 +335,18 @@ private fun MindMitraAuthenticatedShell(
                             isSending = isSending,
                             isPlaceholderMode = wellnessViewModel.isAiPlaceholderMode,
                             placeholderNotice = wellnessViewModel.aiPlaceholderNotice,
+                            activeLanguage = effectiveLanguage,
+                            onSelectLanguage = { lang ->
+                                wellnessViewModel.setChatLanguageOverride(lang)
+                                authViewModel.updatePreferredLanguage(user.id, lang)
+                            },
+                            onUpdateAvatar = { cfg -> authViewModel.updateAvatarConfig(user.id, cfg) },
+                            onOpenVoiceCall = { navController.navigate(MindMitraRoutes.VOICE_CALL) },
                             onSelectSession = wellnessViewModel::selectSession,
                             onNewSession = { wellnessViewModel.startNewSession() },
                             onDeleteSession = wellnessViewModel::deleteSession,
                             onSendMessage = wellnessViewModel::sendMessage,
+                            onReactToMessage = wellnessViewModel::reactToMessage,
                             onCorrectEmotion = wellnessViewModel::correctMessageEmotion
                         )
                     }
@@ -320,6 +368,7 @@ private fun MindMitraAuthenticatedShell(
                     composable(MindMitraRoutes.JOURNAL) {
                         JournalScreen(
                             entries = journalEntries,
+                            preferredLanguage = effectiveLanguage,
                             isSummarizing = isSummarizing,
                             isPlaceholderMode = wellnessViewModel.isAiPlaceholderMode,
                             placeholderNotice = wellnessViewModel.aiPlaceholderNotice,
@@ -335,18 +384,63 @@ private fun MindMitraAuthenticatedShell(
                         )
                     }
 
+                    composable(MindMitraRoutes.VOICE_CALL) {
+                        VoiceCallScreen(
+                            user = user,
+                            voiceCallManager = wellnessViewModel.voiceCallManager,
+                            activeLanguage = effectiveLanguage,
+                            transcriptHistory = voiceHistory,
+                            isMicMuted = isMicMuted,
+                            isSpeakerMuted = isSpeakerMuted,
+                            isProcessing = isSending,
+                            lastEmotion = voiceLastEmotion,
+                            crisisTriggered = voiceCrisisTriggered,
+                            isPlaceholderMode = wellnessViewModel.isAiPlaceholderMode,
+                            placeholderNotice = wellnessViewModel.aiPlaceholderNotice,
+                            onSelectLanguage = { lang ->
+                                wellnessViewModel.setChatLanguageOverride(lang)
+                                authViewModel.updatePreferredLanguage(user.id, lang)
+                            },
+                            onUpdateAvatar = { cfg -> authViewModel.updateAvatarConfig(user.id, cfg) },
+                            onToggleMicMute = wellnessViewModel::toggleVoiceMicMute,
+                            onToggleSpeakerMute = wellnessViewModel::toggleVoiceSpeakerMute,
+                            onStartListening = wellnessViewModel::startVoiceListening,
+                            onSendVoiceTextFallback = wellnessViewModel::submitVoiceTurn,
+                            onEndCall = {
+                                wellnessViewModel.endVoiceCall()
+                                navController.popBackStack()
+                            }
+                        )
+                    }
+
+                    composable(MindMitraRoutes.PLAY_ZONE) {
+                        PlayZoneScreen(
+                            gameStats = gameStats,
+                            onRecordWin = wellnessViewModel::recordPlayZoneWin,
+                            onWaterGarden = wellnessViewModel::waterMoodGarden,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
                     composable(MindMitraRoutes.PROFILE) {
                         ProfileScreen(
                             user = user,
                             status = authStatus,
                             darkMode = darkMode,
                             verificationCodePreview = codePreview,
+                            aiMemories = aiMemories,
                             onUpdateProfile = { name, bio, consent ->
                                 authViewModel.updateProfile(user.id, name, bio, consent)
                             },
+                            onUpdateLanguage = { lang ->
+                                wellnessViewModel.setChatLanguageOverride(lang)
+                                authViewModel.updatePreferredLanguage(user.id, lang)
+                            },
+                            onUpdateAvatar = { cfg -> authViewModel.updateAvatarConfig(user.id, cfg) },
                             onVerifyEmail = { code -> authViewModel.verifyEmail(user.id, code) },
                             onResendCode = { authViewModel.resendVerificationCode(user.id) },
-                            onClearMemory = { authViewModel.clearRememberedTopics(user.id) },
+                            onDeleteMemory = wellnessViewModel::deleteAiMemory,
+                            onClearMemory = { wellnessViewModel.clearAllMemories() },
                             onToggleDarkMode = authViewModel::setDarkMode,
                             onLogout = authViewModel::logout,
                             onDeleteAccount = { authViewModel.deleteAccount(user.id) }

@@ -25,12 +25,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MarkEmailUnread
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -48,17 +53,21 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.ChatSessionEntity
+import com.example.data.local.DailyChallengeEntity
+import com.example.data.local.GameProgressEntity
 import com.example.data.local.JournalEntryEntity
 import com.example.data.local.MoodEntryEntity
 import com.example.data.local.UserEntity
+import com.example.data.model.AvatarConfig
 import com.example.data.model.MoodType
+import com.example.data.model.PlayZoneCatalog
 import com.example.data.model.WellnessSuggestion
 import com.example.data.repository.MoodInsights
+import com.example.ui.components.AnimatedCompanionAvatar
 import com.example.ui.components.MoodBadgeChip
 import com.example.ui.components.MoodSparklineCanvas
 import com.example.ui.components.moodIconFor
@@ -72,9 +81,15 @@ fun DashboardScreen(
     moodInsights: MoodInsights,
     recentSessions: List<ChatSessionEntity>,
     journalEntries: List<JournalEntryEntity>,
+    completedChallengesToday: List<DailyChallengeEntity>,
+    allCompletedChallengesCount: Int,
+    gameStats: List<GameProgressEntity>,
     suggestions: List<WellnessSuggestion>,
     onQuickLogMood: (MoodType) -> Unit,
+    onToggleChallenge: (String, Boolean) -> Unit,
     onOpenChat: (Long?) -> Unit,
+    onOpenVoiceCall: () -> Unit,
+    onOpenPlayZone: () -> Unit,
     onOpenMoodTracker: () -> Unit,
     onOpenJournal: () -> Unit,
     onOpenBreathing: () -> Unit,
@@ -89,6 +104,13 @@ fun DashboardScreen(
             else -> "Good evening"
         }
     }
+    val avatarConfig = remember(user.avatarId, user.avatarAccentHex, user.avatarStyle) {
+        AvatarConfig.fromUserFields(user.avatarId, user.avatarAccentHex, user.avatarStyle)
+    }
+    val completedIdsToday = remember(completedChallengesToday) {
+        completedChallengesToday.map { it.challengeId }.toSet()
+    }
+    val totalPlays = remember(gameStats) { gameStats.sumOf { it.playsCount } }
 
     LazyColumn(
         modifier = Modifier
@@ -306,7 +328,7 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Share freely & feel heard",
+                            text = "10 languages & stickers",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
@@ -347,6 +369,163 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
                         )
+                    }
+                }
+            }
+        }
+
+        // 3b. Voice Call & Play Zone Quick Access
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(onClick = onOpenVoiceCall)
+                        .testTag("dashboard_voice_call_card"),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AnimatedCompanionAvatar(
+                                config = avatarConfig,
+                                size = 40.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Call,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Voice Call",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Talk live with avatar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(onClick = onOpenPlayZone)
+                        .testTag("dashboard_play_zone_card"),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.secondary, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SportsEsports,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Play Zone",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = if (totalPlays == 0) "6 mindful mini-games" else "$totalPlays sessions played",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3c. Smart Wellness: Daily Challenges & Progress Tracking
+        item {
+            val doneCount = completedIdsToday.size
+            val totalChallenges = PlayZoneCatalog.dailyChallenges.size
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("smart_wellness_challenges_card"),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Smart Wellness Challenges", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "$doneCount of $totalChallenges completed today • $allCompletedChallengesCount total",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { doneCount.toFloat() / totalChallenges.coerceAtLeast(1) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(50))
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayZoneCatalog.dailyChallenges.forEach { challenge ->
+                            val isDone = challenge.id in completedIdsToday
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onToggleChallenge(challenge.id, !isDone) }
+                                    .testTag("challenge_row_${challenge.id}"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.background
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = if (isDone) "Completed" else "Mark complete",
+                                        tint = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(challenge.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = challenge.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -437,13 +616,9 @@ fun DashboardScreen(
                                         modifier = Modifier.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.img_companion_avatar),
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape),
-                                            contentScale = ContentScale.Crop
+                                        AnimatedCompanionAvatar(
+                                            config = avatarConfig,
+                                            size = 36.dp
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
@@ -558,6 +733,8 @@ fun DashboardScreen(
                                 onClick = {
                                     when (item.route) {
                                         "chat" -> onOpenChat(null)
+                                        "voice_call" -> onOpenVoiceCall()
+                                        "play_zone" -> onOpenPlayZone()
                                         "breathing" -> onOpenBreathing()
                                         "journal" -> onOpenJournal()
                                         else -> onOpenMoodTracker()

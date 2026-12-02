@@ -56,6 +56,9 @@ interface ChatDao {
 
     @Query("UPDATE chat_messages SET userCorrectedEmotion = :correctedEmotion WHERE id = :messageId AND userId = :userId")
     suspend fun updateMessageEmotion(messageId: Long, userId: Long, correctedEmotion: String)
+
+    @Query("UPDATE chat_messages SET reactionEmoji = :reactionEmoji WHERE id = :messageId AND userId = :userId")
+    suspend fun updateMessageReaction(messageId: Long, userId: Long, reactionEmoji: String?)
 }
 
 @Dao
@@ -86,4 +89,46 @@ interface JournalDao {
 
     @Query("DELETE FROM journal_entries WHERE id = :entryId AND userId = :userId")
     suspend fun deleteJournalEntry(entryId: Long, userId: Long)
+}
+
+@Dao
+interface AiMemoryDao {
+    @Query("SELECT * FROM ai_memories WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeMemories(userId: Long): Flow<List<AiMemoryEntity>>
+
+    @Query("SELECT * FROM ai_memories WHERE userId = :userId ORDER BY createdAt DESC")
+    suspend fun getMemories(userId: Long): List<AiMemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemory(memory: AiMemoryEntity): Long
+
+    @Query("DELETE FROM ai_memories WHERE id = :memoryId AND userId = :userId")
+    suspend fun deleteMemory(memoryId: Long, userId: Long)
+
+    @Query("DELETE FROM ai_memories WHERE userId = :userId")
+    suspend fun clearMemoriesForUser(userId: Long)
+}
+
+@Dao
+interface WellnessProgressDao {
+    @Query("SELECT * FROM daily_challenges_completed WHERE userId = :userId AND dayKey = :dayKey")
+    fun observeCompletedChallengesForDay(userId: Long, dayKey: String): Flow<List<DailyChallengeEntity>>
+
+    @Query("SELECT * FROM daily_challenges_completed WHERE userId = :userId ORDER BY completedAt DESC")
+    fun observeAllCompletedChallenges(userId: Long): Flow<List<DailyChallengeEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertChallengeCompleted(entity: DailyChallengeEntity): Long
+
+    @Query("DELETE FROM daily_challenges_completed WHERE userId = :userId AND dayKey = :dayKey AND challengeId = :challengeId")
+    suspend fun removeChallengeCompleted(userId: Long, dayKey: String, challengeId: String)
+
+    @Query("SELECT * FROM game_stats WHERE userId = :userId ORDER BY updatedAt DESC")
+    fun observeGameStats(userId: Long): Flow<List<GameProgressEntity>>
+
+    @Query("SELECT * FROM game_stats WHERE userId = :userId AND gameId = :gameId LIMIT 1")
+    suspend fun getGameStats(userId: Long, gameId: String): GameProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGameStats(stats: GameProgressEntity): Long
 }

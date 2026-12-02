@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +21,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,14 +47,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.AiMemoryEntity
 import com.example.data.local.UserEntity
+import com.example.data.model.AvatarConfig
+import com.example.data.model.SupportedLanguage
+import com.example.ui.components.AnimatedCompanionAvatar
+import com.example.ui.components.AvatarCustomizerSheet
 import com.example.ui.components.CrisisSupportCard
+import com.example.ui.components.LanguagePickerSheet
+import com.example.ui.components.LanguageSelectorChip
 import com.example.ui.viewmodel.AuthUiStatus
 
 @Composable
@@ -59,9 +71,13 @@ fun ProfileScreen(
     status: AuthUiStatus,
     darkMode: Boolean,
     verificationCodePreview: String?,
+    aiMemories: List<AiMemoryEntity>,
     onUpdateProfile: (name: String, bio: String, memoryConsent: Boolean) -> Unit,
+    onUpdateLanguage: (SupportedLanguage) -> Unit,
+    onUpdateAvatar: (AvatarConfig) -> Unit,
     onVerifyEmail: (code: String) -> Unit,
     onResendCode: () -> Unit,
+    onDeleteMemory: (Long) -> Unit,
     onClearMemory: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onLogout: () -> Unit,
@@ -72,6 +88,15 @@ fun ProfileScreen(
     var memoryConsent by remember(user.id, user.memoryConsent) { mutableStateOf(user.memoryConsent) }
     var verifyCodeInput by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showAvatarSheet by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
+
+    val avatarConfig = remember(user.avatarId, user.avatarAccentHex, user.avatarStyle) {
+        AvatarConfig.fromUserFields(user.avatarId, user.avatarAccentHex, user.avatarStyle)
+    }
+    val preferredLanguage = remember(user.preferredLanguage) {
+        SupportedLanguage.fromCode(user.preferredLanguage)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -140,6 +165,67 @@ fun ProfileScreen(
             }
         }
 
+        // Companion Avatar & Language Preferences
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showAvatarSheet = true }
+                            .testTag("profile_avatar_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AnimatedCompanionAvatar(config = avatarConfig, size = 50.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("MindMitra Avatar", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "${avatarConfig.preset.displayName} • ${avatarConfig.accent.displayName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { showAvatarSheet = true }) {
+                            Text("Customize")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text("Companion Language", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Default reply & voice language",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        LanguageSelectorChip(
+                            selectedLanguage = preferredLanguage,
+                            onClick = { showLanguageSheet = true }
+                        )
+                    }
+                }
+            }
+        }
+
         // Email Verification Section
         item {
             Surface(
@@ -202,7 +288,7 @@ fun ProfileScreen(
             }
         }
 
-        // Profile Details & AI Memory Consent
+        // Profile Details & AI Memory Vault
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -251,12 +337,12 @@ fun ProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Companion Memory Consent",
+                                    text = "AI Memory Consent",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                             }
                             Text(
-                                text = "Allow MindMitra to remember helpful themes you mention.",
+                                text = "Remember language & helpful conversation themes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -268,32 +354,75 @@ fun ProfileScreen(
                         )
                     }
 
-                    if (user.rememberedTopics.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.background
+                    // Saved AI Memories Viewer & Clear Controls
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Remembered themes:",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = user.rememberedTopics,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Text(
+                                    text = "Saved AI Memories (${aiMemories.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (aiMemories.isNotEmpty() || user.rememberedTopics.isNotBlank()) {
+                                    TextButton(
+                                        onClick = onClearMemory,
+                                        modifier = Modifier.testTag("clear_all_memories_button")
+                                    ) {
+                                        Text("Clear All")
+                                    }
                                 }
-                                TextButton(onClick = onClearMemory) {
-                                    Text("Clear")
+                            }
+                            if (user.rememberedTopics.isNotBlank()) {
+                                Text(
+                                    text = "Themes: ${user.rememberedTopics}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (aiMemories.isEmpty() && user.rememberedTopics.isBlank()) {
+                                Text(
+                                    text = "No conversation memories saved yet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                aiMemories.forEach { memory ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = memory.category,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = memory.memoryText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(onClick = { onDeleteMemory(memory.id) }) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = "Delete memory",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -387,6 +516,23 @@ fun ProfileScreen(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+    if (showAvatarSheet) {
+        AvatarCustomizerSheet(
+            currentConfig = avatarConfig,
+            onSave = onUpdateAvatar,
+            onDismiss = { showAvatarSheet = false }
+        )
+    }
+
+    if (showLanguageSheet) {
+        LanguagePickerSheet(
+            currentLanguage = preferredLanguage,
+            includeAuto = true,
+            onSelect = onUpdateLanguage,
+            onDismiss = { showLanguageSheet = false }
+        )
     }
 
     if (showDeleteConfirm) {
